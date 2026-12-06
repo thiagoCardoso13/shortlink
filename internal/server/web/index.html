@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shortlink</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1b1f24; --bg:#fff; --muted:#5b6570; --line:#d5dae0; --accent:#0b6bcb; --ok:#0f7b3f; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e8eaed; --bg:#14171a; --muted:#9aa4af; --line:#2b3138; --accent:#6db1ff; --ok:#5fd08a; --bad:#ff8a80; } }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; }
+  main { max-width: 38rem; margin: 0 auto; padding: 3rem 1.25rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+  p.lead { color: var(--muted); margin: 0 0 1.5rem; }
+  label { display: block; font-weight: 600; margin: 1rem 0 .25rem; }
+  input { width: 100%; padding: .6rem .7rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; }
+  input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  button { margin-top: 1.25rem; padding: .65rem 1.2rem; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 6px; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { button { color: #0b1620; } }
+  button[disabled] { opacity: .6; cursor: progress; }
+  #out { margin-top: 1.5rem; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; display: none; }
+  #out.err { border-color: var(--bad); color: var(--bad); }
+  #out .short { font-size: 1.15rem; font-weight: 700; word-break: break-all; }
+  small, .muted { color: var(--muted); }
+  code { font-family: ui-monospace, monospace; font-size: .9em; word-break: break-all; }
+  footer { margin-top: 2.5rem; font-size: .9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shortlink</h1>
+  <p class="lead">A small URL shortener written in Go. This is a demo: links can be deleted at any time and creation is rate limited.</p>
+  <form id="f">
+    <label for="url">Long URL</label>
+    <input id="url" type="url" required placeholder="https://example.com/a/very/long/path" autocomplete="off">
+    <div class="row">
+      <div><label for="alias">Alias <small>(optional)</small></label><input id="alias" placeholder="my-link" autocomplete="off"></div>
+      <div><label for="hours">Expires in hours <small>(optional)</small></label><input id="hours" type="number" min="1" max="8760" placeholder="never"></div>
+    </div>
+    <button id="go" type="submit">Shorten</button>
+  </form>
+  <div id="out" role="status" aria-live="polite"></div>
+  <footer>API: <code>POST /api/links</code>, <code>GET /api/links/{code}</code>, <code>DELETE /api/links/{code}</code>. Redirects are HTTP 302.</footer>
+</main>
+<script>
+const f = document.getElementById('f'), out = document.getElementById('out'), go = document.getElementById('go');
+function show(html, err) { out.className = err ? 'err' : ''; out.style.display = 'block'; out.innerHTML = html; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+f.addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = { url: f.url.value };
+  if (f.alias.value) body.alias = f.alias.value;
+  if (f.hours.value) body.expires_in_hours = Number(f.hours.value);
+  go.disabled = true;
+  try {
+    const r = await fetch('/api/links', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) { show(esc(j.error?.message || 'Something went wrong'), true); return; }
+    show('<div class="short"><a href="' + esc(j.short_url) + '">' + esc(j.short_url) + '</a></div>' +
+      '<p class="muted">Delete token (shown once): <code>' + esc(j.delete_token) + '</code></p>' +
+      '<p class="muted">Delete with <code>curl -X DELETE -H "Authorization: Bearer …" ' + esc(j.short_url.replace('/' + j.code, '/api/links/' + j.code)) + '</code></p>');
+  } catch (err) { show('Network error', true); } finally { go.disabled = false; }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+# Development, tests and benchmarks.
+#   docker compose up -d --wait db redis          what `go test` needs (db on :5433, redis on :6380)
+#   docker compose up -d --build --wait app       the service itself on :8080
+#   scripts/bench.sh                              the published benchmarks
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shortlink
+      POSTGRES_PASSWORD: shortlink
+      POSTGRES_DB: shortlink
+    ports: ["5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shortlink"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["6380:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # PostgreSQL "far away": adds 2.5 ms in each direction (5 ms round trip). Used by the benchmarks only.
+  dbslow:
+    build: .
+    image: shortlink:dev
+    entrypoint: ["/delayproxy", "-listen", ":5432", "-target", "db:5432", "-delay", "2500us"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    build: .
+    image: shortlink:dev
+    ports: ["8088:8080"]
+    environment:
+      DATABASE_URL: postgres://shortlink:shortlink@${DB_HOST:-db}:5432/shortlink
+      REDIS_URL: ${REDIS_URL:-}
+      CACHE: ${CACHE:-lru}
+      RATE_LIMIT: ${RATE_LIMIT:-on}
+      BASE_URL: http://app:8080
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  bench:
+    image: shortlink:dev
+    entrypoint: ["/bench"]
+    profiles: ["bench"]
+    depends_on: [app]

@@ -1,0 +1,29 @@
+# Render blueprint: the service plus a free Redis-compatible key-value store, wired together without any secret.
+# DATABASE_URL (a Neon connection string) is the only value you paste yourself, in the Render dashboard.
+services:
+  - type: web
+    name: shortlink
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: shortlink-cache
+          property: connectionString
+      - key: BASE_URL
+        sync: false
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: DB_MAX_CONNS
+        value: "5"
+
+  - type: keyvalue
+    name: shortlink-cache
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []

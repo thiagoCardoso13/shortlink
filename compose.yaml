@@ -43,7 +43,7 @@ services:
       REDIS_URL: ${REDIS_URL:-}
       CACHE: ${CACHE:-lru}
       RATE_LIMIT: ${RATE_LIMIT:-on}
-      BASE_URL: http://app:8080
+      BASE_URL: ${BASE_URL:-http://app:8080}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }

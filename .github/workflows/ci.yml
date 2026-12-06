@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: shortlink
+          POSTGRES_PASSWORD: shortlink
+          POSTGRES_DB: shortlink
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shortlink" --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://shortlink:shortlink@localhost:5432/shortlink
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Formatting
+        run: test -z "$(gofmt -l .)" || (gofmt -d . && exit 1)
+      - run: go vet ./...
+      - name: Tests (race detector, real PostgreSQL)
+        run: go test -race -count=1 ./...
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke test the real image
+        run: |
+          RATE_LIMIT=on CACHE=redis REDIS_URL=redis://redis:6379 docker compose up -d --build --wait app
+          out=$(curl -fsS -XPOST localhost:8088/api/links -d '{"url":"https://example.com/ci"}')
+          code=$(echo "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["code"])')
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8088/$code)" = 302
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8088/nope)" = 404
+          curl -fsS localhost:8088/healthz | grep -q '"cache":"redis"'
+      - if: failure()
+        run: docker compose logs app

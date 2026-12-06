@@ -10,7 +10,8 @@ not have to.
 
 ![Create, redirect, delete, and the benchmark](docs/demo.gif)
 
-<!-- LIVE -->
+> There is no public instance: this is a service plus a benchmark, and the numbers below are the point. Run it with
+> one command (below). `render.yaml` is a Render blueprint (service + free Redis-compatible store) if you want to host it.
 
 ## What the benchmarks say
 
